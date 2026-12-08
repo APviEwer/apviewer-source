@@ -1,0 +1,25 @@
+name: gemini-selftest
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: TWTranslate branch whose prompt to test, default: dev/twtranslate-3.0-cloud }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: APviEwer/TWTranslate, ref: "${{ inputs.ref }}", token: "${{ secrets.SOURCE_TOKEN }}", path: src, persist-credentials: false }
+      - name: Extract the tweak's Taiwan prompt
+        run: |
+          python3 - <<'PY'
+          import re
+          s=open("src/TWCloud.h",encoding="utf-8").read()
+          body=s[s.index("static NSString *twSystemPrompt"):s.index("return p;")]
+          parts=re.findall(r'@"((?:[^"\\]|\\.)*)"',body)
+          text="".join(p for p in parts if len(p)>8).replace("\\n","\n").replace("%@","繁體中文（台灣）")
+          open("prompt.txt","w",encoding="utf-8").write(text)
+          print(text[:300])
+          PY
+      - run: python3 ci/gemini_selftest.py prompt.txt
+        env: { GEMINI_TEST_KEY: "${{ secrets.GEMINI_TEST_KEY }}" }

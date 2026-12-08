@@ -1,0 +1,73 @@
+name: Build and publish
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: twboshiamy / twtranslate / pocketdesktop
+        required: true
+      ref:
+        description: source branch
+        required: true
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve source repository
+        id: src
+        run: |
+          case "${{ inputs.plugin }}" in
+            twboshiamy) echo repo=APviEwer/TWBoshiamy >> "$GITHUB_OUTPUT" ;;
+            twtranslate|pocketdesktop) echo repo=APviEwer/TWTranslate >> "$GITHUB_OUTPUT" ;;
+            *) echo "unknown plugin"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.src.outputs.repo }}
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: src
+          persist-credentials: false
+      - run: bash ci/setup-mac.sh
+      - run: mkdir -p out && bash ci/build-${{ inputs.plugin }}.sh src out
+      - run: for f in out/*.deb; do dpkg-deb -f "$f" Package Version Architecture; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PRIVATE apt repo
+        uses: actions/checkout@v4
+        with:
+          repository: APviEwer/apviewer-apt
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: apt
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: new
+      - name: Publish into private apt repo (retry on conflicts)
+        run: |
+          cd apt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            for nf in ../new/*.deb; do
+              pkg=$(dpkg-deb -f "$nf" Package); ver=$(dpkg-deb -f "$nf" Version)
+              for old in debs/*.deb; do [ -e "$old" ] && [ "$(dpkg-deb -f "$old" Package)" = "$pkg" ] && git rm -q "$old"; done
+              install -m 644 "$nf" "debs/${pkg}_${ver}_iphoneos-arm64.deb"
+            done
+            bash scripts/update.sh
+            git add -A
+            git commit -qm "Publish ${{ inputs.plugin }} from ${{ inputs.ref }}" || { echo "nothing new"; exit 0; }
+            git push -q origin HEAD:main && exit 0
+            sleep $((i*7))
+          done
+          exit 1

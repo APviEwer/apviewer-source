@@ -1,0 +1,58 @@
+name: Build AirBridge (release)
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: AirBridge source branch
+        required: true
+        default: dev/airbridge-source
+      licensed:
+        description: "1 = DRM-gated (for Havoc), 0 = ungated (personal use)"
+        required: true
+        default: "1"
+      tag:
+        description: "Release tag to upload to (paid = Havoc build, dev = personal build)"
+        required: true
+        default: "paid"
+jobs:
+  build:
+    runs-on: macos-15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: APviEwer/AirBridge
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: src
+          persist-credentials: false
+      - run: bash ci/setup-mac.sh
+      - name: Build deb (licensed=${{ inputs.licensed }})
+        run: mkdir -p out && AIRBRIDGE_LICENSED="${{ inputs.licensed }}" bash ci/build-airbridge.sh src out
+      - run: for f in out/*.deb; do echo "== $f =="; dpkg-deb -f "$f" Package Version Architecture; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airbridge-${{ inputs.tag }}-deb
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 3
+      - name: Publish to PRIVATE AirBridge release (not the public source)
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: |
+          deb="$(ls out/*.deb | head -1)"
+          tag="${{ inputs.tag }}"
+          if [ "$tag" = "dev" ]; then
+            title="AirBridge — personal build (no DRM)"
+            note="Ungated build for the developer's own use. Private; do not share."
+          else
+            title="AirBridge — Havoc build"
+            note="Licensed build for uploading to the Havoc store. Private; do not share."
+          fi
+          echo "Uploading $deb to APviEwer/AirBridge release '$tag'"
+          gh release view "$tag" -R APviEwer/AirBridge >/dev/null 2>&1 || \
+            gh release create "$tag" -R APviEwer/AirBridge \
+              --target "${{ inputs.ref }}" -t "$title" -n "$note"
+          gh release upload "$tag" -R APviEwer/AirBridge "$deb" --clobber
+          echo "Done: https://github.com/APviEwer/AirBridge/releases/tag/$tag"
