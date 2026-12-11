@@ -18,7 +18,7 @@ jobs:
         run: |
           case "${{ inputs.plugin }}" in
             twboshiamy) echo repo=APviEwer/TWBoshiamy >> "$GITHUB_OUTPUT" ;;
-            twtranslate|pocketdesktop|screenbridge|eztranslate) echo repo=APviEwer/TWTranslate >> "$GITHUB_OUTPUT" ;;
+            twtranslate|pocketdesktop|screenbridge|eztranslate|transly) echo repo=APviEwer/TWTranslate >> "$GITHUB_OUTPUT" ;;
             *) echo "unknown plugin"; exit 1 ;;
           esac
       - uses: actions/checkout@v4

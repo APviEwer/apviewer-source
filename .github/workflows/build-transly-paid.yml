@@ -1,0 +1,43 @@
+name: Build Transly (paid / licensed)
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Transly source branch
+        required: true
+        default: build/transly
+jobs:
+  build:
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: APviEwer/TWTranslate
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: src
+          persist-credentials: false
+      - run: bash ci/setup-mac.sh
+      - name: Build licensed deb
+        run: mkdir -p out && TRANSLY_LICENSED=1 bash ci/build-transly.sh src out
+      - run: for f in out/*.deb; do echo "== $f =="; dpkg-deb -f "$f" Package Version Section Architecture; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transly-paid-deb
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 3
+      - name: Publish to PRIVATE TWTranslate release (not the public source)
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: |
+          deb="$(ls out/*.deb | head -1)"
+          gh release view transly-paid -R APviEwer/TWTranslate >/dev/null 2>&1 || \
+            gh release create transly-paid -R APviEwer/TWTranslate \
+              --target "${{ inputs.ref }}" -t "Transly - Havoc build" \
+              -n "Licensed build for uploading to the Havoc store. Private; do not share."
+          gh release upload transly-paid -R APviEwer/TWTranslate "$deb" --clobber
+          echo "Done: https://github.com/APviEwer/TWTranslate/releases/tag/transly-paid"
