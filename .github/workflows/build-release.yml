@@ -1,0 +1,45 @@
+name: Build store release (Havoc upload)
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: plugin build script name (e.g. freshly)
+        required: true
+      ref:
+        description: TWTranslate source branch
+        required: true
+      tag:
+        description: release tag to upload the deb to (e.g. freshly-release)
+        required: true
+      runner:
+        description: macOS runner
+        required: false
+        default: macos-26
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: APviEwer/TWTranslate
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: src
+          persist-credentials: false
+      - run: bash ci/setup-mac.sh
+      - name: Build release deb
+        run: mkdir -p out && bash "ci/build-${{ inputs.plugin }}.sh" src out
+      - run: for f in out/*.deb; do echo "== $f =="; dpkg-deb -f "$f" Package Name Version Depends Architecture; done
+      - name: Upload to PRIVATE TWTranslate release (not the Sileo source)
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: |
+          gh release view "${{ inputs.tag }}" -R APviEwer/TWTranslate >/dev/null 2>&1 || \
+            gh release create "${{ inputs.tag }}" -R APviEwer/TWTranslate \
+              --target "${{ inputs.ref }}" -t "${{ inputs.plugin }} - Havoc build" \
+              -n "Store build for uploading to Havoc. Private; do not share."
+          for deb in out/*.deb; do gh release upload "${{ inputs.tag }}" -R APviEwer/TWTranslate "$deb" --clobber; done
+          echo "Done: https://github.com/APviEwer/TWTranslate/releases/tag/${{ inputs.tag }}"
