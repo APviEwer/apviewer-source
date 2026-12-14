@@ -5,7 +5,10 @@ if [ "$(uname -m)" = arm64 ]; then
   brew install ldid dpkg llvm cmake ninja >/dev/null
 else
   # Intel runners: Homebrew builds LLVM from source there (hours), so use Xcode's tools instead.
-  brew install ldid dpkg >/dev/null
+  # Homebrew on Intel is Tier 3: a failed "brew link" is common, so force the links and verify.
+  brew install ldid dpkg >/dev/null || true
+  brew link --overwrite --force ldid dpkg >/dev/null 2>&1 || true
+  command -v ldid >/dev/null && command -v dpkg-deb >/dev/null || { echo "ldid/dpkg missing" >&2; exit 1; }
 fi
 git clone -q --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
 sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
