@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       plugin:
-        description: twboshiamy / twbsnative / twtranslate / screenbridge / ringly / nextbridge / freshly
+        description: twboshiamy / twbsnative / twtranslate / screenbridge / ringly / nextbridge / freshly / storeswitch
         required: true
       ref:
         description: source branch
@@ -22,7 +22,7 @@ jobs:
         run: |
           case "${{ inputs.plugin }}" in
             twboshiamy|twbsnative) echo repo=APviEwer/TWBoshiamy >> "$GITHUB_OUTPUT" ;;
-            twtranslate|pocketdesktop|screenbridge|eztranslate|transly|ringly|nextbridge|freshly) echo repo=APviEwer/TWTranslate >> "$GITHUB_OUTPUT" ;;
+            twtranslate|pocketdesktop|screenbridge|eztranslate|transly|ringly|nextbridge|freshly|storeswitch) echo repo=APviEwer/TWTranslate >> "$GITHUB_OUTPUT" ;;
             *) echo "unknown plugin"; exit 1 ;;
           esac
       - uses: actions/checkout@v4
